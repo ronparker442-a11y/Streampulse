@@ -143,7 +143,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
   if (d.go) return go(d.go);
   if (d.pick) { S.cur = d.pick; save(); return go('discover'); }
-  if (d.addprof !== undefined) { const n = $('#pn').value.trim(); if (!n) return; const id = 'p' + Date.now(); S.profiles.push({ id, name: n }); S.cur = id; save(); return go('discover'); }
+  if (d.addprof !== undefined) { const n = $('#pn').value.trim(); if (!n) { $('#pn').placeholder = 'Type a name first'; $('#pn').focus(); return; } const id = 'p' + Date.now(); S.profiles.push({ id, name: n }); S.cur = id; save(); return go('discover'); }
   if (d.delprof !== undefined) { S.profiles = S.profiles.filter((p) => p.id !== S.cur); delete S.lib[S.cur]; S.cur = S.profiles[0]?.id || null; save(); return render(); }
   if (d.open) return openT(d.open);
   if (d.close !== undefined) return $('#dlg').close();
@@ -154,6 +154,7 @@ document.addEventListener('click', (e) => {
   if (d.rma !== undefined) { S.addons.splice(d.rma, 1); save(); return render(); }
   if (d.reset !== undefined) { ['sp.profiles', 'sp.cur', 'sp.lib', 'sp.addons'].forEach((k) => { try { localStorage.removeItem(k); } catch {} }); S.profiles = []; S.cur = null; S.lib = {}; S.addons = []; return go('profiles'); }
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'pn') document.querySelector('[data-addprof]').click(); });
 let deb;
 document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value.trim(); clearTimeout(deb); deb = setTimeout(loadRows, 350); } });
 document.addEventListener('change', (e) => { if ('theme' in e.target.dataset) { S.theme = e.target.value; save(); render(); } });
