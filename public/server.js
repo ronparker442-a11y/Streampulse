@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const PORT = process.env.PORT || 3000;
 const KEY = process.env.TMDB_API_KEY || '';
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const TMDB_PATHS = /^\/(trending|search|discover|movie|tv)\//;
 const cache = new Map();
 
