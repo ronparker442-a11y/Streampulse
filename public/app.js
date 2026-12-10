@@ -14,10 +14,10 @@ const reg = (i) => (ITEMS[i.key] = i);
 const fromTmdb = (r, t) => reg({ key: 't' + t + r.id, src: 'tmdb', id: r.id, type: t === 'tv' ? 'series' : 'movie', name: r.title || r.name, year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: r.poster_path ? IMG + r.poster_path : '', overview: r.overview || '' });
 const fromAddon = (m, a) => reg({ key: 'a' + a.base + m.id, src: 'addon', id: m.id, type: m.type, name: m.name, year: m.releaseInfo || '', poster: m.poster || '', overview: m.description || '' });
 
-let S = { profiles: ld('sp.profiles', []), cur: ld('sp.cur', null), page: 'discover', q: '', lib: ld('sp.lib', {}), addons: ld('sp.addons', []), theme: ld('sp.theme', 'auto'), cfg: {} };
+let S = { profiles: ld('sp.profiles', []), cur: ld('sp.cur', null), page: 'discover', q: '', lib: ld('sp.lib', {}), addons: ld('sp.addons', []), theme: ld('sp.theme', 'auto'), country: ld('sp.country', 'US'), cfg: {} };
 const prof = () => S.profiles.find((p) => p.id === S.cur);
 const lib = () => S.lib[S.cur] || (S.lib[S.cur] = {});
-const save = () => { sv('sp.profiles', S.profiles); sv('sp.cur', S.cur); sv('sp.lib', S.lib); sv('sp.addons', S.addons); sv('sp.theme', S.theme); };
+const save = () => { sv('sp.profiles', S.profiles); sv('sp.cur', S.cur); sv('sp.lib', S.lib); sv('sp.addons', S.addons); sv('sp.theme', S.theme); sv('sp.country', S.country); };
 Object.values(S.lib).forEach((l) => Object.values(l).forEach((e) => reg(e.item)));
 
 const poster = (i) => { const h = hue(i.name); return `<div class="poster" style="background:linear-gradient(160deg,hsl(${h} 55% 38%),hsl(${(h + 50) % 360} 60% 20%))"><span>${esc(i.name)}</span>${i.poster ? `<img src="${esc(i.poster)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`; };
@@ -61,6 +61,7 @@ ${S.addons.map((a, i) => `<div class="panel split"><div><b>${esc(a.name)}</b><di
 
   settings: () => `<h1>Settings</h1><p class="sub">Appearance and data.</p>
 <div class="panel split"><b>Theme</b><select data-theme aria-label="Theme">${['auto', 'light', 'dark'].map((t) => `<option ${S.theme === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+<div class="panel split"><div><b>Country</b><div class="meta">Used for "Where to watch".</div></div><select data-country aria-label="Country">${[['US','United States'],['CA','Canada'],['GB','United Kingdom'],['AU','Australia'],['DE','Germany'],['FR','France'],['ES','Spain'],['IT','Italy'],['MX','Mexico'],['BR','Brazil'],['IN','India'],['JP','Japan']].map(([c, n]) => `<option value="${c}" ${S.country === c ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
 <div class="panel split"><div><b>Reset data</b><div class="meta">Removes profiles, libraries and addons from this browser.</div></div><button class="btn ghost" data-reset>Reset</button></div>
 <p class="note">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`,
 };
@@ -94,9 +95,23 @@ function openT(k) {
   const i = ITEMS[k], L = lib()[k];
   $('#dlg').innerHTML = `<div class="dlg">${poster(i)}<div style="min-width:0"><h1 style="font-size:24px">${esc(i.name)}</h1><div class="meta">${esc(i.year)} · ${i.type}</div><p>${esc(i.overview) || 'No description.'}</p>
 <div class="bar"><button class="btn" data-tog="${esc(k)}">${L ? 'Remove from library' : 'Add to library'}</button>${L ? `<button class="btn ok" data-seen="${esc(k)}">${L.watched ? 'Mark unwatched' : 'Mark watched'}</button>` : ''}<button class="btn ghost" data-close>Close</button></div>
-<h2 style="font-size:15px">Streams</h2>${i.type === 'series' ? '<div class="bar"><input id="se" type="number" min="1" value="1" style="width:84px" aria-label="Season"><input id="ep" type="number" min="1" value="1" style="width:84px" aria-label="Episode"></div>' : ''}
+<h2 style="font-size:15px">Where to watch</h2><div id="ww"><p class="note">Looking…</p></div><h2 style="font-size:15px">Streams</h2>${i.type === 'series' ? '<div class="bar"><input id="se" type="number" min="1" value="1" style="width:84px" aria-label="Season"><input id="ep" type="number" min="1" value="1" style="width:84px" aria-label="Episode"></div>' : ''}
 <button class="btn ghost" data-streams="${esc(k)}">Find streams</button><div id="st"></div></div></div>`;
   $('#dlg').showModal();
+  whereToWatch(k);
+}
+
+async function whereToWatch(k) {
+  const i = ITEMS[k], box = $('#ww');
+  if (!box) return;
+  if (i.src !== 'tmdb') return (box.innerHTML = '<p class="note">Availability info is only shown for titles from TMDB.</p>');
+  try {
+    const j = await tm(`/${i.type === 'series' ? 'tv' : 'movie'}/${i.id}/watch/providers`);
+    const r = (j.results || {})[S.country];
+    const grp = (t, l) => (r && r[t] && r[t].length ? `<div class="meta"><b>${l}</b></div><div>${r[t].map((p) => `<span class="tag">${esc(p.provider_name)}</span>`).join('')}</div>` : '');
+    const html = r ? grp('flatrate', 'Included with subscription') + grp('free', 'Free') + grp('ads', 'Free with ads') + grp('rent', 'Rent') + grp('buy', 'Buy') : '';
+    box.innerHTML = (html || `<p class="note">No services listed for ${esc(S.country)}. You can change the country in Settings.</p>`) + (r && r.link ? `<p class="note"><a href="${esc(r.link)}" target="_blank" rel="noopener">See all options and links</a></p>` : '') + '<p class="note">Availability data from JustWatch, via TMDB.</p>';
+  } catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
 }
 
 async function streams(k) {
@@ -143,7 +158,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
   if (d.go) return go(d.go);
   if (d.pick) { S.cur = d.pick; save(); return go('discover'); }
-  if (d.addprof !== undefined) { const n = $('#pn').value.trim(); if (!n) return; const id = 'p' + Date.now(); S.profiles.push({ id, name: n }); S.cur = id; save(); return go('discover'); }
+  if (d.addprof !== undefined) { const n = $('#pn').value.trim(); if (!n) { $('#pn').placeholder = 'Type a name first'; $('#pn').focus(); return; } const id = 'p' + Date.now(); S.profiles.push({ id, name: n }); S.cur = id; save(); return go('discover'); }
   if (d.delprof !== undefined) { S.profiles = S.profiles.filter((p) => p.id !== S.cur); delete S.lib[S.cur]; S.cur = S.profiles[0]?.id || null; save(); return render(); }
   if (d.open) return openT(d.open);
   if (d.close !== undefined) return $('#dlg').close();
@@ -154,9 +169,11 @@ document.addEventListener('click', (e) => {
   if (d.rma !== undefined) { S.addons.splice(d.rma, 1); save(); return render(); }
   if (d.reset !== undefined) { ['sp.profiles', 'sp.cur', 'sp.lib', 'sp.addons'].forEach((k) => { try { localStorage.removeItem(k); } catch {} }); S.profiles = []; S.cur = null; S.lib = {}; S.addons = []; return go('profiles'); }
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'pn') document.querySelector('[data-addprof]').click(); });
 let deb;
 document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value.trim(); clearTimeout(deb); deb = setTimeout(loadRows, 350); } });
-document.addEventListener('change', (e) => { if ('theme' in e.target.dataset) { S.theme = e.target.value; save(); render(); } });
+document.addEventListener('change', (e) => { if ('theme' in e.target.dataset) { S.theme = e.target.value; save(); render(); }
+  if ('country' in e.target.dataset) { S.country = e.target.value; save(); } });
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') e.target.close(); });
 $('#dlg').addEventListener('close', () => { const v = $('#pv'); if (v) v.pause(); });
 
